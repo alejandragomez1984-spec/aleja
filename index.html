@@ -1,0 +1,197 @@
+
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Alejandra - Mi camino al retiro</title>
+  <style>
+    :root{
+      --bg:#f7fafc;--card:#ffffff;--muted:#64748b;--accent:#2563eb;--soft:#e6eefc;
+      --success:#10b981;--danger:#ef4444;
+    }
+    body{font-family:Inter,ui-sans-serif,system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:var(--bg); margin:0; padding:24px;}
+    .wrap{max-width:900px;margin:0 auto;}
+    .card{background:var(--card);border-radius:12px;padding:20px; box-shadow:0 6px 18px rgba(15,23,42,0.06);}
+    header{display:flex;align-items:center;gap:16px;}
+    h1{margin:0;font-size:20px;color:#0f172a;}
+    p.lead{margin:4px 0 12px;color:var(--muted);}
+    .row{display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;}
+    .box{flex:1;min-width:220px;background:linear-gradient(180deg,var(--soft),transparent);border-radius:10px;padding:12px;}
+    .big{font-size:18px;font-weight:700;color:#0b1220;}
+    .small{font-size:12px;color:var(--muted);}
+    input[type=number], textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #e6eefc;background:#fff;}
+    button{background:var(--accent);color:#fff;padding:10px 12px;border-radius:8px;border:0;cursor:pointer;}
+    .progress{height:12px;background:#e6eefc;border-radius:999px;overflow:hidden;}
+    .bar{height:100%;background:linear-gradient(90deg,var(--accent),#7dd3fc);width:0%;transition:width 600ms ease;}
+    .muted{color:var(--muted);font-size:13px;}
+    .warn{color:var(--danger);font-weight:700;}
+    footer{margin-top:16px;color:var(--muted);font-size:13px;text-align:center;}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <header>
+        <div style="flex:1">
+          <h1>Alejandra – Mi camino al retiro con calma y disciplina 💪</h1>
+          <p class="lead">Panel motivacional • Cuenta Master $50,000 • Drawdown móvil $2,500</p>
+        </div>
+        <div style="text-align:right">
+          <div class="small muted">Tasa USD → COP</div>
+          <div id="rate" class="big">Cargando...</div>
+        </div>
+      </header>
+
+      <div style="margin-top:18px" class="row">
+        <div class="box">
+          <div class="small muted">Progreso hacia meta total (USD)</div>
+          <div class="big" id="progressText">$0 / $4,100</div>
+          <div class="progress" style="margin-top:8px"><div class="bar" id="bar"></div></div>
+          <div style="margin-top:8px" class="small muted">Meta 1: $2,600 (colchón) • Meta 2: +$1,500 para retiro</div>
+        </div>
+
+        <div class="box">
+          <div class="small muted">Ingresar ganancia del día (USD)</div>
+          <input id="profit" type="number" placeholder="Ej: 120" />
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="addBtn">Registrar ganancia</button>
+            <button id="clearBtn" style="background:#94a3b8">Limpiar</button>
+          </div>
+          <div style="margin-top:8px" class="small muted">Balance actual (USD): <span id="balanceUsd">0</span> • <span id='balanceCop'>0 COP</span></div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:12px">
+        <div class="box" style="flex:2">
+          <div class="small muted">Reflexión del día 🧠</div>
+          <textarea id="notes" rows="4" placeholder="Cómo te sentiste hoy..."></textarea>
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+            <button id="saveNote">Guardar reflexión</button>
+            <div style="margin-left:auto" class="small muted" id="lastSaved"></div>
+          </div>
+        </div>
+        <div class="box">
+          <div class="small muted">Estadísticas</div>
+          <div style="margin-top:8px" class="small muted">Días ganadores: <span id="winDays">0</span></div>
+          <div class="small muted">Promedio diario: <span id="avgDay">0</span> USD</div>
+          <div style="margin-top:8px" class="small muted">Drawdown móvil: <span id="drawdown">0</span> USD</div>
+          <div style="margin-top:8px" id="alertArea"></div>
+        </div>
+      </div>
+
+      <footer>
+        Mantente constante, Alejandra 🌱 Cada día verde te acerca más a tu retiro y a la tranquilidad financiera.
+      </footer>
+    </div>
+  </div>
+
+<script>
+const TOTAL_GOAL = 4100;
+const CUSHION_GOAL = 2600;
+const FIRST_WITHDRAWAL = 4100;
+const ACCOUNT_BALANCE = 50000;
+const MAX_DRAWDOWN = 2500;
+
+let state = {
+  progress: 0,
+  profits: [],
+  notes: '',
+  rate: null
+};
+
+function loadState(){
+  const raw = localStorage.getItem('trading_panel_v1');
+  if(raw) state = JSON.parse(raw);
+  updateUI();
+}
+
+function saveState(){
+  localStorage.setItem('trading_panel_v1', JSON.stringify(state));
+}
+
+async function fetchRate(){
+  try{
+    const res = await fetch('https://api.exchangerate.host/latest?base=USD&symbols=COP');
+    const j = await res.json();
+    const rate = j.rates?.COP || null;
+    state.rate = rate;
+    document.getElementById('rate').innerText = rate ? rate.toLocaleString('es-CO') + ' COP' : '—';
+    updateBalanceText();
+  }catch(e){
+    document.getElementById('rate').innerText = 'Error al cargar tasa';
+  }
+}
+
+function updateUI(){
+  document.getElementById('progressText').innerText = `$${state.progress.toFixed(2)} / $${TOTAL_GOAL}`;
+  const pct = Math.min(100, (state.progress / TOTAL_GOAL) * 100);
+  document.getElementById('bar').style.width = pct + '%';
+  document.getElementById('balanceUsd').innerText = state.progress.toFixed(2);
+  updateBalanceText();
+  document.getElementById('notes').value = state.notes || '';
+  document.getElementById('winDays').innerText = state.profits.filter(p=>p>0).length;
+  document.getElementById('avgDay').innerText = state.profits.length ? (state.profits.reduce((a,b)=>a+b,0)/state.profits.length).toFixed(2) : '0';
+  const drawdown = Math.max(0, Math.min(MAX_DRAWDOWN, ACCOUNT_BALANCE - (ACCOUNT_BALANCE - state.progress)));
+  document.getElementById('drawdown').innerText = drawdown.toFixed(2);
+  checkAlerts();
+}
+
+function updateBalanceText(){
+  const el = document.getElementById('balanceCop');
+  if(state.rate) el.innerText = '≈ ' + (state.progress * state.rate).toLocaleString('es-CO') + ' COP';
+  else el.innerText = 'Cargando...';
+}
+
+function checkAlerts(){
+  const area = document.getElementById('alertArea');
+  area.innerHTML = '';
+  if(state.progress >= CUSHION_GOAL && state.progress < FIRST_WITHDRAWAL){
+    area.innerHTML = '<div class="small muted">¡Buen trabajo! Estás en la fase de crecimiento hacia el retiro.</div>';
+  }
+  if(state.progress >= FIRST_WITHDRAWAL){
+    area.innerHTML = '<div style="color:var(--success);font-weight:700">🎉 ¡Listo para solicitar tu primer retiro de $1,000 USD!</div>';
+  }
+  // Drawdown warning (simple)
+  const remainingDraw = MAX_DRAWDOWN - (state.progress % MAX_DRAWDOWN);
+  if(state.progress > 0 && (ACCOUNT_BALANCE - state.progress) < (ACCOUNT_BALANCE - MAX_DRAWDOWN)){
+    const warn = document.createElement('div');
+    warn.className = 'warn';
+    warn.innerText = '¡Atención! Estás acercándote al drawdown permitido.';
+    area.appendChild(warn);
+  }
+}
+
+document.getElementById('addBtn').addEventListener('click', ()=>{
+  const v = Number(document.getElementById('profit').value || 0);
+  if(!v){alert('Ingresa una cantidad válida'); return;}
+  // Apply conservative cap per day (for safety) - optional reminder
+  if(v > 1000 && !confirm('Has registrado una ganancia alta en un solo día. ¿Confirmas?')) return;
+  state.profits.push(v);
+  state.progress += v;
+  saveState();
+  loadState();
+  document.getElementById('profit').value = '';
+});
+
+document.getElementById('saveNote').addEventListener('click', ()=>{
+  const t = document.getElementById('notes').value || '';
+  state.notes = t;
+  state.lastSaved = (new Date()).toLocaleString();
+  saveState();
+  document.getElementById('lastSaved').innerText = 'Guardado: ' + state.lastSaved;
+});
+
+document.getElementById('clearBtn').addEventListener('click', ()=>{
+  if(confirm('¿Borrar todo el progreso y empezar de nuevo?')){
+    state = {progress:0,profits:[],notes:'',rate:state.rate};
+    saveState();
+    loadState();
+  }
+});
+
+// init
+fetchRate().then(()=> loadState()); 
+</script>
+</body>
+</html>
